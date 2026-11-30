@@ -23,11 +23,79 @@ import { process_entity } from "./process_entity";
 import { getCardController, getCardControllerType } from "./card-controllers";
 import { CardController } from "./card-controllers/base";
 import { apply_uix_entity_icon_styling } from "./helpers/uix";
+import { localize } from "./localize";
 
 window.queueMicrotask =
   window.queueMicrotask || ((handler) => window.setTimeout(handler, 1));
 
 const CARDS_NO_ENTITY_WORKAROUND = [ "logbook", "map", "history-graph", "statistics-graph" ];
+
+/**
+ * Pagination over entity rows only: `first` and `count` refer to entities,
+ * matching the `first`/`count` documentation ("<count> entities, starting
+ * with the <first>"). Rows without an entity (e.g. divider rows inserted
+ * by a `divider: true` sort) never count towards the page and are only
+ * kept while they sit inside the page; leading ones before the first
+ * included entity are dropped.
+ */
+function paginate_entity_rows(
+  rows: EntityList,
+  first: number,
+  count: number
+): EntityList {
+  const out: EntityList = [];
+  let entityIndex = -1;
+  let pageStarted = false;
+  for (const row of rows) {
+    if (row?.entity) {
+      entityIndex++;
+      if (entityIndex >= first + count) break;
+      if (entityIndex < first) continue;
+      pageStarted = true;
+    }
+    if (pageStarted) out.push(row);
+  }
+  return out;
+}
+
+/**
+ * Unconditional cleanup of divider and section rows as the last step before
+ * the card is generated: leading dividers are removed, trailing dividers are
+ * removed, and consecutive divider rows are collapsed into one. Divider rows
+ * directly adjacent to a section row are removed (they add nothing on top of
+ * a heading), and a section whose label matches the previous section is
+ * dropped as a duplicate. This also covers dividers from `type: divider`
+ * include entries landing next to dividers inserted by a `divider: true`
+ * sort, and dividers adjacent to include entries that match nothing.
+ * Sections are never stripped at the start or the end of the card: a static
+ * `type: section` leading or trailing heading is a legitimate layout choice.
+ */
+function cleanup_special_rows(entities: EntityList): EntityList {
+  const isDivider = (e: LovelaceRowConfig) => e?.type === "divider";
+  const isSection = (e: LovelaceRowConfig) => e?.type === "section";
+  const cleaned: EntityList = [];
+  for (const entity of entities) {
+    if (isDivider(entity)) {
+      const prev = cleaned[cleaned.length - 1];
+      if (!cleaned.length || isDivider(prev) || isSection(prev)) continue;
+      cleaned.push(entity);
+    } else if (isSection(entity)) {
+      const prev = cleaned[cleaned.length - 1];
+      // A divider directly above the section is redundant.
+      if (isDivider(prev)) cleaned.pop();
+      // A section with the same label as the previous section is redundant.
+      const previous = cleaned[cleaned.length - 1];
+      if (isSection(previous) && previous.label === entity.label) continue;
+      cleaned.push(entity);
+    } else {
+      cleaned.push(entity);
+    }
+  }
+  while (cleaned.length && isDivider(cleaned[cleaned.length - 1])) {
+    cleaned.pop();
+  }
+  return cleaned;
+}
 
 class AutoEntities extends LitElement {
   connectedWhileHidden = true;
@@ -44,12 +112,19 @@ class AutoEntities extends LitElement {
   _cardConfig;
   _templateGeneration?: number;
   _templateResolved = false;
+  _templateBindEpoch = 0;
+  _templateBindCallback?: (
+    value: string,
+    subscription?: TemplateSubscription
+  ) => void;
+  _templateBindKey?: string;
   _updateCooldown = { timer: undefined, rerun: false };
   _cardBuilt?: Promise<void>;
   _cardBuiltResolve?;
   _cardController?: CardController;
   _cardControllerType?: string;
   _llCustomEvents: { [key: string]: any } = {};
+  _updateAllListener = () => this.update_all();
 
   static getConfigElement() {
     return document.createElement("auto-entities-editor");
@@ -68,11 +143,11 @@ class AutoEntities extends LitElement {
 
   setConfig(config: AutoEntitiesConfig) {
     if (!config) {
-      throw new Error("No configuration.");
+      throw new Error(localize("error.no_configuration", this.hass));
     }
 
     if (!config.filter && !config.entities) {
-      throw new Error("No filters specified.");
+      throw new Error(localize("error.no_filters", this.hass));
     }
 
     if (config.filter?.include) {
@@ -80,7 +155,12 @@ class AutoEntities extends LitElement {
         if (Object.keys(filter).includes("type")) continue;
         for (const k in filter) {
           if (!(k.trim().split(" ")[0].trim() in RULES))
-            throw new Error(`Unknown rule "${k}" in include filter ${index}`);
+            throw new Error(
+              localize("error.unknown_include_rule", this.hass, {
+                rule: k,
+                index,
+              })
+            );
         }
       }
     }
@@ -90,7 +170,12 @@ class AutoEntities extends LitElement {
         if (Object.keys(filter).includes("type")) continue;
         for (const k in filter) {
           if (!(k.trim().split(" ")[0].trim() in RULES))
-            throw new Error(`Unknown rule "${k}" in exclude filter ${index}`);
+            throw new Error(
+              localize("error.unknown_exclude_rule", this.hass, {
+                rule: k,
+                index,
+              })
+            );
         }
       }
     }
@@ -102,16 +187,7 @@ class AutoEntities extends LitElement {
     config = JSON.parse(JSON.stringify(config));
     this._config = config;
 
-    if (
-      this._config.filter?.template &&
-      hasTemplate(this._config.filter.template)
-    ) {
-      bind_template(
-        this._renderer,
-        this._config.filter.template,
-        { config }
-      );
-    }
+    this._syncTemplateBinding();
 
     this._cardBuilt = new Promise(
       (resolve) => (this._cardBuiltResolve = resolve)
@@ -140,7 +216,14 @@ class AutoEntities extends LitElement {
     }
     if (subscription?.isInitial) {
       this._templateGeneration = subscription.generation;
+      // Re-attached after the subscription was dropped: keep the last result
+      // on screen until the new one arrives, instead of emptying the card.
+      const keepLast =
+        subscription.isPlaceholder &&
+        this._templateResolved &&
+        this._template !== undefined;
       this._templateResolved = false;
+      if (keepLast) return;
     }
     if (typeof tpl === "string") {
       this._template = tpl.split(/[\s,]+/);
@@ -155,25 +238,60 @@ class AutoEntities extends LitElement {
     queueMicrotask(() => this.update_all());
   };
 
+  _unbindTemplateBinding(immediate = false) {
+    this._templateBindEpoch += 1;
+    const callback = this._templateBindCallback;
+    this._templateBindCallback = undefined;
+    this._templateBindKey = undefined;
+    if (callback) void unbind_template(callback, immediate);
+  }
+
+  _syncTemplateBinding() {
+    const template = this._config?.filter?.template;
+    const bindKey = template && hasTemplate(template)
+      ? JSON.stringify([template, this._config])
+      : undefined;
+
+    // Only a config change gets here with a binding, and the cooldown is for
+    // reattaching, so the old subscription can go now. Disconnect keeps it.
+    if (!this.isConnected || !bindKey) {
+      this._unbindTemplateBinding(true);
+      return;
+    }
+    if (
+      this._templateBindCallback !== undefined &&
+      this._templateBindKey === bindKey
+    ) {
+      return;
+    }
+
+    this._unbindTemplateBinding(true);
+    const epoch = ++this._templateBindEpoch;
+    const callback = (value: string, subscription?: TemplateSubscription) => {
+      if (epoch !== this._templateBindEpoch || !this.isConnected) return;
+      this._renderer(value, subscription);
+    };
+    this._templateBindCallback = callback;
+    this._templateBindKey = bindKey;
+
+    void bind_template(callback, template, { config: this._config }).then(() => {
+      if (epoch !== this._templateBindEpoch || !this.isConnected) {
+        const replaced = this.isConnected && this._templateBindKey !== bindKey;
+        void unbind_template(callback, replaced);
+      }
+    });
+  }
+
   connectedCallback() {
     super.connectedCallback();
-    if (
-      this._config?.filter?.template &&
-      hasTemplate(this._config.filter.template)
-    ) {
-      bind_template(
-        this._renderer,
-        this._config.filter.template,
-        { config: this._config }
-      );
-    }
-    document.addEventListener("auto-entities-update", this.update_all.bind(this));
+    this._syncTemplateBinding();
+    document.addEventListener("auto-entities-update", this._updateAllListener);
     this._cardController?.connected();
   }
   disconnectedCallback() {
     super.disconnectedCallback();
-    unbind_template(this._renderer);
-    document.removeEventListener("auto-entities-update", this.update_all.bind(this));
+    this._unbindTemplateBinding();
+    document.removeEventListener("auto-entities-update", this._updateAllListener);
     this._cardController?.dispose();
   }
 
@@ -360,14 +478,18 @@ class AutoEntities extends LitElement {
           add = await renamer(add);
           // Filter-local sort
           add = await sorter(add);
-          // Filter-local pagination
+          // Filter-local pagination. `first` and `count` count entity rows
+          // only: rows without an entity (e.g. divider rows inserted by a
+          // `divider: true` sort) never count towards the page.
           const filterSortPagination = Array.isArray(filter.sort)
             ? filter.sort[0]
             : filter.sort;
           if (filterSortPagination?.count || filterSortPagination?.first) {
-            const start = filterSortPagination?.first ?? 0;
-            const count = filterSortPagination?.count ?? Infinity;
-            add = add.slice(start, start + count);
+            add = paginate_entity_rows(
+              add,
+              filterSortPagination?.first ?? 0,
+              filterSortPagination?.count ?? Infinity
+            );
           }
           add = await Promise.all(add.map(post_process));
           return add;
@@ -452,7 +574,21 @@ class AutoEntities extends LitElement {
         isDeduplicatedByAttribute = true;
       }
 
-      if (!isDeduplicatedByAttribute) entities = entities.filter(sorter);
+      if (!isDeduplicatedByAttribute) {
+        // Only entity rows take part in deduplication. Rows without an
+        // entity (e.g. divider rows inserted by a `divider: true` sort, or
+        // static `type: divider`/`section` include entries) are kept as-is:
+        // with `unique: true` they would otherwise all deep-compare equal,
+        // and with `unique: "entity"` they would all collapse into the first
+        // row without an entity, losing group separators.
+        const seen: EntityList = [];
+        entities = entities.filter((entity) => {
+          if (!entity?.entity) return true;
+          const keep = sorter(entity, seen.length, [...seen, entity]);
+          seen.push(entity);
+          return keep;
+        });
+      }
     }
 
     // Pagination
@@ -460,9 +596,13 @@ class AutoEntities extends LitElement {
       ? this._config.sort[0]
       : this._config.sort;
     if (globalSortPagination?.count || globalSortPagination?.first) {
-      const start = globalSortPagination?.first ?? 0;
-      const count = globalSortPagination?.count ?? Infinity;
-      entities = entities.slice(start, start + count);
+      // Global pagination over entity rows only, consistent with
+      // filter-local pagination.
+      entities = paginate_entity_rows(
+        entities,
+        globalSortPagination?.first ?? 0,
+        globalSortPagination?.count ?? Infinity
+      );
     }
 
     if (this._config.uix_entity_icon_styling === true) {
@@ -470,6 +610,8 @@ class AutoEntities extends LitElement {
         apply_uix_entity_icon_styling(entity, styles)
       );
     }
+
+    entities = cleanup_special_rows(entities);
 
     return entities;
   }

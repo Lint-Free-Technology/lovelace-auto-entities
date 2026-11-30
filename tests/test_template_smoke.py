@@ -10,6 +10,8 @@ import pytest
 from playwright.sync_api import Page
 
 BUNDLE = Path(__file__).resolve().parents[1] / "dist" / "auto-entities.js"
+# Matches UNSUBSCRIBE_COOLDOWN in src/helpers/templates.ts.
+UNSUBSCRIBE_COOLDOWN_MS = 20000
 
 
 @pytest.fixture
@@ -51,6 +53,7 @@ def template_page(page: Page) -> Iterator[Page]:
             const base = document.createElement('hc-main');
             base.hass = fixtureHass;
             document.body.append(base);
+            window.fixtureBase = base;
             window.mountCard = ({
                 template = '{{ first }}', entities = [], withHass = true,
                 cardParam = 'entities',
@@ -216,6 +219,7 @@ def test_fresh_mount_renders_first_template_result_immediately(template_page):
     page.evaluate("emitTemplate(['light.first'])")
     assert page.evaluate("cardEntries()") == [{"entity": "light.first"}]
     page.evaluate("testCard.remove()")
+    page.clock.run_for(UNSUBSCRIBE_COOLDOWN_MS)
     page.evaluate("mountCard()")
     page.clock.run_for(25)
     page.evaluate("emitTemplate(['light.second'])")
@@ -228,10 +232,88 @@ def test_reconnected_card_renders_first_result_immediately(template_page):
     page.clock.run_for(25)
     page.evaluate("emitTemplate(['light.first'])")
     assert page.evaluate("cardEntries()") == [{"entity": "light.first"}]
-    page.evaluate("testCard.remove(); document.body.append(testCard)")
+    page.evaluate("testCard.remove()")
+    page.clock.run_for(UNSUBSCRIBE_COOLDOWN_MS)
+    page.evaluate("document.body.append(testCard)")
     page.clock.run_for(25)
     page.evaluate("emitTemplate(['light.second'])")
     assert page.evaluate("cardEntries()") == [{"entity": "light.second"}]
+
+
+def test_reattached_card_keeps_last_result_until_new_one(template_page):
+    page = template_page
+    page.evaluate("mountCard()")
+    page.clock.run_for(25)
+    page.evaluate("emitTemplate(['light.first'])")
+    page.evaluate("testCard.remove()")
+    page.clock.run_for(UNSUBSCRIBE_COOLDOWN_MS)
+    page.evaluate("document.body.append(testCard)")
+    page.clock.run_for(600)
+    assert page.evaluate("cardEntries()") == [{"entity": "light.first"}]
+    page.evaluate("emitTemplate(['light.second'])")
+    assert page.evaluate("cardEntries()") == [{"entity": "light.second"}]
+
+
+def test_reattached_card_within_cooldown_shows_latest_result(template_page):
+    page = template_page
+    page.evaluate("mountCard()")
+    page.clock.run_for(25)
+    page.evaluate("emitTemplate(['light.first'])")
+    page.evaluate("testCard.remove()")
+    page.clock.run_for(5000)
+    page.evaluate("emitTemplate(['light.second'])")
+    page.evaluate("document.body.append(testCard)")
+    assert page.evaluate("cardEntries()") == [{"entity": "light.second"}]
+    assert page.evaluate("templateCallbacks.get('{{ first }}').size") == 1
+
+
+def test_detached_template_unsubscribes_after_cooldown(template_page):
+    page = template_page
+    page.evaluate("mountCard()")
+    page.evaluate("testCard.remove()")
+    page.clock.run_for(UNSUBSCRIBE_COOLDOWN_MS - 1)
+    assert page.evaluate("templateCallbacks.has('{{ first }}')")
+    page.clock.run_for(1)
+    assert not page.evaluate("templateCallbacks.has('{{ first }}')")
+
+
+def test_detached_template_unsubscribes_at_once_while_hidden(template_page):
+    page = template_page
+    page.evaluate("mountCard()")
+    page.evaluate(
+        """Object.defineProperty(document, 'hidden', {
+            configurable: true, get: () => true,
+        })"""
+    )
+    page.evaluate("testCard.remove()")
+    assert not page.evaluate("templateCallbacks.has('{{ first }}')")
+
+
+def test_late_result_from_closed_subscription_is_ignored(template_page):
+    page = template_page
+    page.evaluate("mountCard()")
+    page.evaluate(
+        "() => { window.oldCallback = [...templateCallbacks.get('{{ first }}')].at(-1); }"
+    )
+    page.evaluate(
+        """Object.defineProperty(document, 'hidden', {
+            configurable: true, get: () => true,
+        })"""
+    )
+    page.evaluate("testCard.remove()")
+    page.evaluate("mountCard()")
+    # A result the old subscription sent before it closed arrives late.
+    page.evaluate("oldCallback({ result: ['light.stale'] })")
+    assert page.evaluate("cardEntries()") != [{"entity": "light.stale"}]
+    page.evaluate("emitTemplate(['light.fresh'])")
+    assert page.evaluate("cardEntries()") == [{"entity": "light.fresh"}]
+
+
+def test_template_cache_is_not_shared_with_card_mod(template_page):
+    page = template_page
+    page.evaluate("mountCard()")
+    assert page.evaluate("Object.keys(window.cardMod_template_cache ?? {})") == []
+    assert len(page.evaluate("Object.keys(window.autoEntities_template_cache)")) == 1
 
 
 def test_reattached_card_renders_latest_shared_template_result(template_page):
@@ -256,3 +338,134 @@ def test_reattached_card_renders_latest_shared_template_result(template_page):
     page.evaluate("secondCard.remove(); emitTemplate(['light.second'])")
     page.evaluate("document.body.append(secondCard)")
     assert page.evaluate("cardEntries(secondCard)") == [{"entity": "light.second"}]
+
+
+def test_template_does_not_bind_until_card_is_connected(template_page):
+    page = template_page
+    page.evaluate(
+        """() => {
+            window.testCard = document.createElement('auto-entities');
+            testCard.setConfig({
+                card: { type: 'entities' },
+                filter: { template: '{{ first }}' },
+            });
+            testCard.hass = fixtureHass;
+        }"""
+    )
+    page.clock.run_for(25)
+    assert not page.evaluate("templateCallbacks.has('{{ first }}')")
+    page.evaluate("document.body.append(testCard)")
+    page.clock.run_for(25)
+    assert page.evaluate("templateCallbacks.has('{{ first }}')")
+
+
+def test_preview_renders_cached_and_live_template_cards(template_page):
+    page = template_page
+    page.evaluate("mountCard({ cardParam: 'cards' })")
+    first = [{"type": "area", "area": "kitchen"}]
+    second = [{"type": "area", "area": "bedroom"}]
+    page.evaluate("cards => emitTemplate(cards)", first)
+    page.evaluate(
+        """() => {
+            testCard.remove();
+            mountCard({ cardParam: 'cards' });
+            testCard.preview = true;
+        }"""
+    )
+    assert page.evaluate("cardEntries()") == first
+    page.evaluate("cards => emitTemplate(cards)", second)
+    page.clock.run_for(500)
+    assert page.evaluate("cardEntries()") == second
+
+
+def test_late_bind_after_disconnect_has_no_card_callback(template_page):
+    page = template_page
+    page.evaluate(
+        """() => {
+            fixtureBase.hass = undefined;
+            window.testCard = document.createElement('auto-entities');
+            testCard.setConfig({
+                card: { type: 'entities' },
+                filter: { template: '{{ first }}' },
+            });
+            testCard.hass = fixtureHass;
+            document.body.append(testCard);
+            testCard.remove();
+            fixtureBase.hass = fixtureHass;
+        }"""
+    )
+    page.clock.run_for(100)
+    assert page.evaluate(
+        "Object.values(window.autoEntities_template_cache)[0]?.callbacks.size ?? 0"
+    ) == 0
+
+
+def test_detached_card_removes_document_update_listener(template_page):
+    page = template_page
+    page.evaluate(
+        """() => {
+            const prototype = customElements.get('auto-entities').prototype;
+            window.documentUpdateCalls = 0;
+            prototype.update_all = function () {
+                window.documentUpdateCalls += 1;
+            };
+            mountCard({ template: null });
+        }"""
+    )
+    page.evaluate("window.documentUpdateCalls = 0; testCard.remove()")
+    page.evaluate("document.dispatchEvent(new CustomEvent('auto-entities-update'))")
+    assert page.evaluate("window.documentUpdateCalls") == 0
+
+
+SUBSCRIPTION_COUNT = "[...templateCallbacks.values()].reduce((n, s) => n + s.size, 0)"
+
+
+def test_changed_template_releases_previous_subscription_at_once(template_page):
+    page = template_page
+    page.evaluate("mountCard()")
+    page.clock.run_for(25)
+    page.evaluate(
+        """testCard.setConfig({
+            card: { type: 'entities' },
+            filter: { template: '{{ second }}' },
+        })"""
+    )
+    page.clock.run_for(25)
+    assert not page.evaluate("templateCallbacks.has('{{ first }}')")
+    assert page.evaluate(SUBSCRIPTION_COUNT) == 1
+
+
+def test_config_changes_in_one_tick_keep_one_subscription(template_page):
+    page = template_page
+    page.evaluate("mountCard()")
+    page.clock.run_for(25)
+    # The cache key includes the whole config, so each edit resubscribes.
+    page.evaluate(
+        """() => {
+            for (const title of ['a', 'ab', 'abc']) {
+                testCard.setConfig({
+                    card: { type: 'entities', title },
+                    filter: { template: '{{ first }}' },
+                });
+            }
+        }"""
+    )
+    page.clock.run_for(25)
+    assert page.evaluate(SUBSCRIPTION_COUNT) == 1
+
+
+def test_config_change_keeps_subscription_another_card_uses(template_page):
+    page = template_page
+    page.evaluate("mountCard(); window.firstCard = testCard; mountCard()")
+    page.clock.run_for(25)
+    page.evaluate(
+        """testCard.setConfig({
+            card: { type: 'entities' },
+            filter: { template: '{{ second }}' },
+        })"""
+    )
+    page.clock.run_for(25)
+    assert page.evaluate("templateCallbacks.has('{{ first }}')")
+    page.evaluate("emitTemplate(['light.kept'])")
+    assert page.evaluate("cardEntries(firstCard)") == [{"entity": "light.kept"}]
+    page.evaluate("firstCard.remove()")

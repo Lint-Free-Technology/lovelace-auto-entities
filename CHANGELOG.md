@@ -1,3 +1,57 @@
+## [2.9.0-beta.5](https://github.com/Lint-Free-Technology/lovelace-auto-entities/compare/v2.9.0-beta.4...v2.9.0-beta.5) (2026-11-26)
+
+
+### ⭐ New Features
+
+* add translations for the editor, with pt-BR ([#233](https://github.com/Lint-Free-Technology/lovelace-auto-entities/issues/233)) ([4ec5623](https://github.com/Lint-Free-Technology/lovelace-auto-entities/commit/4ec5623b4c1578bc264f1ef39066d9de85e5f064))
+
+### ❤️ Contributors
+
+Thank you to [@lucararqbr](https://github.com/lucararqbr) for contributing to this release.
+
+## [2.9.0-beta.4](https://github.com/Lint-Free-Technology/lovelace-auto-entities/compare/v2.9.0-beta.3...v2.9.0-beta.4) (2026-11-24)
+
+
+### 🐞 Bug Fixes
+
+* release a template subscription at once when the config replaces it ([#232](https://github.com/Lint-Free-Technology/lovelace-auto-entities/issues/232)) ([702c9e8](https://github.com/Lint-Free-Technology/lovelace-auto-entities/commit/702c9e8aaeb833a685a4a2806efb3c12d515ecb5)), closes [#224](https://github.com/Lint-Free-Technology/lovelace-auto-entities/issues/224)
+
+## [2.9.0-beta.3](https://github.com/Lint-Free-Technology/lovelace-auto-entities/compare/v2.9.0-beta.2...v2.9.0-beta.3) (2026-11-24)
+
+
+### 🐞 Bug Fixes
+
+* own template bindings by card lifecycle ([#229](https://github.com/Lint-Free-Technology/lovelace-auto-entities/issues/229)) ([087a281](https://github.com/Lint-Free-Technology/lovelace-auto-entities/commit/087a28182adfffb423acc37fd830dfe494482467))
+
+## [2.9.0-beta.2](https://github.com/Lint-Free-Technology/lovelace-auto-entities/compare/v2.9.0-beta.1...v2.9.0-beta.2) (2026-11-24)
+
+
+### 🐞 Bug Fixes
+
+* keep template results when a card is shown again ([#224](https://github.com/Lint-Free-Technology/lovelace-auto-entities/issues/224)) ([23ce28f](https://github.com/Lint-Free-Technology/lovelace-auto-entities/commit/23ce28f8dc696ad8d905dda7c24cfb763556484b))
+
+## [2.9.0-beta.1](https://github.com/Lint-Free-Technology/lovelace-auto-entities/compare/v2.9.0-beta.0...v2.9.0-beta.1) (2026-11-15)
+
+
+### ⭐ New Features
+
+* section headings per sort group ([#218](https://github.com/Lint-Free-Technology/lovelace-auto-entities/issues/218)) ([35db86e](https://github.com/Lint-Free-Technology/lovelace-auto-entities/commit/35db86eb8a58ddbc8ce1ab8d52a55f1fab283481))
+
+## [2.9.0-beta.0](https://github.com/Lint-Free-Technology/lovelace-auto-entities/compare/v2.8.5-beta.0...v2.9.0-beta.0) (2026-11-15)
+
+
+### ⭐ New Features
+
+* dividers between sort groups (sort: divider: true) ([adfce32](https://github.com/Lint-Free-Technology/lovelace-auto-entities/commit/adfce3206c7f45f71bc97250442dd70956c3c627)), closes [#216](https://github.com/Lint-Free-Technology/lovelace-auto-entities/issues/216)
+
+### [2.8.5-beta.0](https://github.com/Lint-Free-Technology/lovelace-auto-entities/compare/v2.8.4...v2.8.5-beta.0) (2026-11-14)
+
+
+### 🐞 Bug Fixes
+
+* Sorting at global level with special rows breaks with console error ([ec3f197](https://github.com/Lint-Free-Technology/lovelace-auto-entities/commit/ec3f1972bd410c993db3eecfaf90432be301870c))
+* Sorting at global level with special rows breaks with console error ([#215](https://github.com/Lint-Free-Technology/lovelace-auto-entities/issues/215)) ([121126c](https://github.com/Lint-Free-Technology/lovelace-auto-entities/commit/121126ca1a31790513b3bfed7e589ae74fa57a37))
+
 ### [2.8.4](https://github.com/Lint-Free-Technology/lovelace-auto-entities/compare/v2.8.3...v2.8.4) (2026-11-05)
 
 
