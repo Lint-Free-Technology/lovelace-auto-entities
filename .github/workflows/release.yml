@@ -108,6 +108,8 @@ jobs:
       - name: Find release contributors
         id: contributors
         if: ${{ steps.version.outputs.new_version != '' }}
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.new_version }}
         run: node scripts/find-release-contributors.mjs >> "$GITHUB_OUTPUT"
 
       - name: Format release notes
