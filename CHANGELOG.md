@@ -1,3 +1,14 @@
+### [2.9.1-beta.0](https://github.com/Lint-Free-Technology/lovelace-auto-entities/compare/v2.9.0...v2.9.1-beta.0) (2026-11-30)
+
+
+### 🐞 Bug Fixes
+
+* editor freezing when a selector asks for an untranslated key ([c844e95](https://github.com/Lint-Free-Technology/lovelace-auto-entities/commit/c844e9532944eb1e09ab8826016df051955e20a2))
+
+### ❤️ Contributors
+
+Thank you to [@lucararqbr](https://github.com/lucararqbr) for contributing to this release.
+
 ## [2.9.0-beta.5](https://github.com/Lint-Free-Technology/lovelace-auto-entities/compare/v2.9.0-beta.4...v2.9.0-beta.5) (2026-11-26)
 
 
