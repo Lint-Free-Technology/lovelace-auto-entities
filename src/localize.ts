@@ -24,8 +24,13 @@ export function localize(
   const language = currentHass?.locale?.language ?? currentHass?.language;
   const strings = translations[language] ?? en;
 
+  // Selectors also ask for keys that are not translated here, such as the
+  // options of a list. Those get an empty string, so their own label is used.
+  const text: string | undefined = strings[key];
+  if (text === undefined) return "";
+
   // One pass over the translation, so inserted values are never re-read.
-  return strings[key].replace(/\{(\w+)\}/g, (match, name) =>
+  return text.replace(/\{(\w+)\}/g, (match, name) =>
     name in values ? String(values[name]) : match
   );
 }
@@ -33,4 +38,4 @@ export function localize(
 // For the localizeValue property of ha-form, which selectors use to translate
 // their own options
 export const localizer = (hass: any) => (key: string) =>
-  localize(key as TranslationKey, hass) ?? "";
+  localize(key as TranslationKey, hass);
