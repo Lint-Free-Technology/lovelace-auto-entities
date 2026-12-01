@@ -37,14 +37,17 @@ export function contributorsFromGitLog(log) {
   );
 }
 
-async function latestTag() {
+async function latestTag(version) {
   try {
-    const { stdout } = await execFileAsync("git", [
+    const args = [
       "describe",
       "--tags",
       "--abbrev=0",
-      "HEAD",
-    ]);
+    ];
+    if (version && !version.includes("-")) {
+      args.push("--match", "v[0-9]*.[0-9]*.[0-9]*", "--exclude", "*-*");
+    }
+    const { stdout } = await execFileAsync("git", [...args, "HEAD"]);
     return stdout.trim();
   } catch {
     return undefined;
@@ -52,7 +55,7 @@ async function latestTag() {
 }
 
 async function main() {
-  const tag = await latestTag();
+  const tag = await latestTag(process.env.RELEASE_VERSION);
   const range = tag ? `${tag}..HEAD` : "HEAD";
   const { stdout } = await execFileAsync("git", [
     "log",
