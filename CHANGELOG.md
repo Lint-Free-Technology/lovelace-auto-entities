@@ -1,3 +1,10 @@
+### [2.9.2-beta.0](https://github.com/Lint-Free-Technology/lovelace-auto-entities/compare/v2.9.1...v2.9.2-beta.0) (2026-12-12)
+
+
+### 🐞 Bug Fixes
+
+* drop rejected registry requests from the cache ([#252](https://github.com/Lint-Free-Technology/lovelace-auto-entities/issues/252)) ([4ebb66b](https://github.com/Lint-Free-Technology/lovelace-auto-entities/commit/4ebb66bf80b47b164d3ea027e479d4e8854305ee)), closes [#251](https://github.com/Lint-Free-Technology/lovelace-auto-entities/issues/251) [#251](https://github.com/Lint-Free-Technology/lovelace-auto-entities/issues/251)
+
 ### [2.9.1](https://github.com/Lint-Free-Technology/lovelace-auto-entities/compare/v2.9.0...v2.9.1) (2026-12-01)
 
 
