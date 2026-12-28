@@ -1,3 +1,5 @@
+import de from "./translations/de.json";
+import ar from "./translations/ar.json";
 import en from "./translations/en.json";
 import ptBR from "./translations/pt-BR.json";
 
@@ -6,6 +8,8 @@ export type TranslationKey = keyof typeof en;
 // To add a language, copy translations/en.json, translate it and list it here.
 // The type check fails if a file is missing a key.
 const translations: Record<string, Record<TranslationKey, string>> = {
+  de,
+  ar,
   en,
   "pt-BR": ptBR,
 };

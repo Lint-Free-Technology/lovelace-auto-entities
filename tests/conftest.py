@@ -7,6 +7,7 @@ import sys
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
+os.environ.setdefault("HA_VERSION", (REPO_ROOT / "tests" / "HA_VERSION").read_text().strip())
 os.environ.setdefault("HA_CONFIG_PATH", str(REPO_ROOT / "tests" / "ha-config"))
 os.environ.setdefault("HA_PLUGINS_YAML", str(REPO_ROOT / "tests" / "plugins.yaml"))
 os.environ.setdefault("HA_INTEGRATIONS_YAML", str(REPO_ROOT / "tests" / "integrations.yaml"))
