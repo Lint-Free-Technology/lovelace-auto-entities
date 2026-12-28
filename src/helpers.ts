@@ -31,49 +31,47 @@ export const compare_deep = (a: any, b: any) => {
 
 (window as any).autoEntities_cache = (window as any).autoEntities_cache ?? {};
 const cache = (window as any).autoEntities_cache;
+// Cache a pending request, but drop it again if it rejects (e.g. ERR_CONNECTION_LOST
+// when the websocket drops mid-request), so the next call fetches it again instead
+// of every later update failing on the cached rejection.
+function cached(store: Record<string, any>, key: string, fetch: () => Promise<any>): Promise<any> {
+  if (store[key] == null) {
+    const request = fetch().catch((err) => {
+      if (store[key] === request) store[key] = null;
+      throw err;
+    });
+    store[key] = request;
+  }
+  return store[key];
+}
+
 export function getAreas(hass: HassObject) {
-  cache.areas =
-    cache.areas ?? cacheByProperty(hass, "area", "area_id");
   cache.areas_subscription = cache.areas_subscription ?? cacheSubscription(hass, "area", "areas");
-  return cache.areas;
+  return cached(cache, "areas", () => cacheByProperty(hass, "area", "area_id"));
 }
 export function getFloors(hass: HassObject) {
-  cache.floors =
-    cache.floors ?? cacheByProperty(hass, "floor", "floor_id");
   cache.floors_subscription = cache.floors_subscription ?? cacheSubscription(hass, "floor", "floors");
-  return cache.floors;
+  return cached(cache, "floors", () => cacheByProperty(hass, "floor", "floor_id"));
 }
 export function getDevices(hass: HassObject) {
-  cache.devices =
-    cache.devices ?? cacheByProperty(hass, "device", "id");
   cache.devices_subscription = cache.devices_subscription ?? cacheSubscription(hass, "device", "devices");
-  return cache.devices;
+  return cached(cache, "devices", () => cacheByProperty(hass, "device", "id"));
 }
 export function getEntities(hass: HassObject) {
-  cache.entities =
-    cache.entities ?? cacheByProperty(hass, "entity", "entity_id");
   cache.entities_subscription = cache.entities_subscription ?? cacheSubscription(hass, "entity", "entities");
-  return cache.entities;
+  return cached(cache, "entities", () => cacheByProperty(hass, "entity", "entity_id"));
 }
 export function getLabels(hass: HassObject) {
-  cache.labels =
-    cache.labels ?? cacheByProperty(hass, "label", "label_id");
   cache.labels_subscription = cache.labels_subscription ?? cacheSubscription(hass, "label", "labels");
-  return cache.labels;
+  return cached(cache, "labels", () => cacheByProperty(hass, "label", "label_id"));
 }
 
 export function getConfigEntries(hass: HassObject, filterType?: string, filterValue?: any) {
   const cacheKey = `config_entries_${filterType ?? "all"}_${String(filterValue)}`;
   cache.config_entries = cache.config_entries ?? {};
-  if (!(cacheKey in cache.config_entries)) {
-    cache.config_entries[cacheKey] = cacheConfigEntries(
-      hass,
-      "entry_id",
-      filterType,
-      filterValue,
-    );
-  }
-  return cache.config_entries[cacheKey];
+  return cached(cache.config_entries, cacheKey, () =>
+    cacheConfigEntries(hass, "entry_id", filterType, filterValue),
+  );
 }
 
 function cacheByProperty<T>(
