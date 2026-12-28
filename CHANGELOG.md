@@ -1,20 +1,22 @@
-### [2.9.2-beta.0](https://github.com/Lint-Free-Technology/lovelace-auto-entities/compare/v2.9.1...v2.9.2-beta.0) (2026-12-12)
+## [2.10.0](https://github.com/Lint-Free-Technology/lovelace-auto-entities/compare/v2.9.1...v2.10.0) (2026-12-28)
 
+
+### ⭐ New Features
+
+* add Arabic translation for the editor ([#253](https://github.com/Lint-Free-Technology/lovelace-auto-entities/issues/253)) ([608e195](https://github.com/Lint-Free-Technology/lovelace-auto-entities/commit/608e195d5a0a2ee8015e7c5a2fcb2dee718d272f))
 
 ### 🐞 Bug Fixes
 
 * drop rejected registry requests from the cache ([#252](https://github.com/Lint-Free-Technology/lovelace-auto-entities/issues/252)) ([4ebb66b](https://github.com/Lint-Free-Technology/lovelace-auto-entities/commit/4ebb66bf80b47b164d3ea027e479d4e8854305ee)), closes [#251](https://github.com/Lint-Free-Technology/lovelace-auto-entities/issues/251) [#251](https://github.com/Lint-Free-Technology/lovelace-auto-entities/issues/251)
+* **tests:** use configured Home Assistant version ([#261](https://github.com/Lint-Free-Technology/lovelace-auto-entities/issues/261)) ([6c4482e](https://github.com/Lint-Free-Technology/lovelace-auto-entities/commit/6c4482eac2e94bf42b6428b7eb1411445f15be85))
 
-### [2.9.1](https://github.com/Lint-Free-Technology/lovelace-auto-entities/compare/v2.9.0...v2.9.1) (2026-12-01)
+### ⚙️ Miscellaneous
 
-
-### 🐞 Bug Fixes
-
-* editor freezing when a selector asks for an untranslated key ([c844e95](https://github.com/Lint-Free-Technology/lovelace-auto-entities/commit/c844e9532944eb1e09ab8826016df051955e20a2))
+* Migrate from rollup to rolldown for build ([2dbff44](https://github.com/Lint-Free-Technology/lovelace-auto-entities/commit/2dbff441d281cab30531947d3d141868f3911a32))
 
 ### ❤️ Contributors
 
-Thank you to [@lucararqbr](https://github.com/lucararqbr) for contributing to this release.
+Thank you to [@A-AL-ANAZI](https://github.com/A-AL-ANAZI), [@chrisch4n](https://github.com/chrisch4n) for contributing to this release.
 
 ## [2.9.0](https://github.com/Lint-Free-Technology/lovelace-auto-entities/compare/v2.8.4...v2.9.0) (2026-11-30)
 
